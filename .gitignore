@@ -1,0 +1,10 @@
+# Private local settings and personal data
+.env
+.env.*
+*.local.*
+*.private.*
+db/local/
+supabase/.temp/
+supabase/.branches/
+node_modules/
+.DS_Store

@@ -578,36 +578,29 @@ ul {
   font-family: 'DM Sans';
   font-style: normal;
   font-weight: 400;
-  src: url(./fonts/DMSans-400.ttf)
-    format('truetype');
+  src: url(./fonts/DMSans-400.ttf) format('truetype');
 }
 
 @font-face {
   font-family: 'DM Sans';
   font-style: normal;
   font-weight: 700;
-  src: url(./fonts/DMSans-700.ttf)
-    format('truetype');
+  src: url(./fonts/DMSans-700.ttf) format('truetype');
 }
 
 @font-face {
   font-family: 'Fraunces';
   font-style: normal;
   font-weight: 400;
-  src: url(./fonts/Fraunces-400.ttf)
-    format('truetype');
+  src: url(./fonts/Fraunces-400.ttf) format('truetype');
 }
 
 @font-face {
   font-family: 'Fraunces';
   font-style: normal;
   font-weight: 700;
-  src: url(./fonts/Fraunces-700.ttf)
-    format('truetype');
+  src: url(./fonts/Fraunces-700.ttf) format('truetype');
 }
-
-
-
 
 :root {
   --serif: Fraunces, Georgia, serif;
@@ -1046,4 +1039,47 @@ footer {
   footer {
     margin-top: 22px;
   }
+}
+#pairing h3 {
+  font-size: 19px;
+  margin: 22px 0 6px;
+}
+#pairing p {
+  margin: 8px 0 0;
+  font-size: 15px;
+}
+#pairing a {
+  color: var(--green);
+}
+#pairing textarea {
+  width: 100%;
+  margin-top: 8px;
+}
+#dot,
+#draftNote {
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+#dot p {
+  font-size: 15px;
+  margin: 12px 0 0;
+}
+#dotError {
+  color: #94322a;
+}
+#dot p:empty {
+  display: none;
+}
+#dot[open] + #draftNote {
+  display: none;
+}
+.widgetAdd {
+  width: 100%;
+  margin-top: 9px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--widget);
+  min-height: 36px;
 }

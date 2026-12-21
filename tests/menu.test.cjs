@@ -70,3 +70,51 @@ test('No empty grocery prompt when everything is checked', () => {
     '',
   )
 })
+
+const { parseDot, dotPrompt } = require('../docs/menu-core.js')
+const fromDot = {
+  name: 'Pasta & peas',
+  minutes: 25,
+  servings: 3,
+  ingredients: ['1½ cups frozen peas', '8 oz pasta', '1 tbsp butter'],
+  instructions: ['Boil pasta.', 'Add peas and butter.'],
+}
+test('The prompt example and a fenced Dot response fill an editable recipe', () => {
+  assert.equal(parseDot(dotPrompt.match(/\{[\s\S]+?\}/)[0]).mins, 30)
+  const draft = parseDot('```json\n' + JSON.stringify(fromDot) + '\n```')
+  assert.deepEqual(draft, {
+    title: fromDot.name,
+    mins: 25,
+    serves: 3,
+    ingredients: fromDot.ingredients.join('\n'),
+    steps: fromDot.instructions.join('\n'),
+  })
+  const lines = groceryLines(
+    { days: [0], extras: [] },
+    [{ items: draft.ingredients.split('\n') }],
+    names,
+  )
+  assert.deepEqual(
+    shiptText(lines, {}).split('\n').slice(2),
+    fromDot.ingredients.map((item) => '- ' + item),
+  )
+})
+test('Unknown time and ambiguous servings stay blank for review', () => {
+  const draft = parseDot(
+    JSON.stringify({ ...fromDot, minutes: null, servings: '3–4' }),
+  )
+  assert.equal(draft.mins, '')
+  assert.equal(draft.serves, '')
+})
+test('Reject links, partial recipes, invalid JSON and non-text items', () => {
+  for (const input of [
+    '',
+    'https://example.org/',
+    '{',
+    '[]',
+    '{}',
+    JSON.stringify({ ...fromDot, instructions: [] }),
+    JSON.stringify({ ...fromDot, ingredients: [{ name: 'peas' }] }),
+  ])
+    assert.throws(() => parseDot(input))
+})

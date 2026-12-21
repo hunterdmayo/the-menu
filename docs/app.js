@@ -584,9 +584,12 @@ function render() {
           '</span></div>',
       )
       .join('') +
+    button('dot', 'widgetAdd', '+ Add Recipe') +
     '</div><p>' +
     range() +
-    '</p><div class="next"><h3>' +
+    '</p>' +
+    (demo ? '' : button('widget', 'textaction wide', 'Set up iPhone widget')) +
+    '<div class="next"><h3>' +
     num +
     ' ' +
     (num === 1 ? 'recipe' : 'recipes') +
@@ -662,11 +665,106 @@ function recipe(i) {
       ),
   )
 }
+async function copyValue(target, value, name) {
+  try {
+    await navigator.clipboard.writeText(value)
+    target.textContent = name + ' copied'
+  } catch {
+    const field = document.createElement('textarea')
+    field.readOnly = true
+    field.value = value
+    field.setAttribute('aria-label', name + ' to copy')
+    target.after(field)
+    target.textContent = 'Select and copy below'
+    target.disabled = true
+    field.focus()
+    field.select()
+  }
+}
+
+const dotPanel = `<details id="dot">
+  <summary>Paste from Dot</summary>
+  <p>Send Dot this prompt with a recipe photo or link. You can reuse the same chat for your next recipe.</p>
+  <button class="alt wide" id="copyPrompt">Copy prompt</button>
+  <label>Recipe block from Dot<textarea id="dotText" rows="4" spellcheck="false" autocapitalize="off" placeholder="Paste Dot’s answer here"></textarea></label>
+  <p id="dotError" role="alert"></p>
+  <button id="reviewDot" class="primary wide">Review recipe</button>
+</details>
+<p id="draftNote" class="note" role="status" hidden></p>`
+
+function setupDot() {
+  $('#copyPrompt').onclick = (e) =>
+    copyValue(e.currentTarget, dotPrompt, 'Prompt')
+  const form = $('#add')
+  // Hide the manual form while pasting so a draft cannot be saved by accident.
+  $('#dot').ontoggle = (e) => {
+    form.hidden = e.target.open
+  }
+  const input = $('#dotText')
+  const review = $('#reviewDot')
+  const error = $('#dotError')
+  input.oninput = () => {
+    error.textContent = ''
+    review.textContent =
+      input.value.trim() || !navigator.clipboard?.readText
+        ? 'Review recipe'
+        : 'Paste & review'
+  }
+  input.oninput()
+  review.onclick = async () => {
+    let text = input.value.trim()
+    if (!text && navigator.clipboard?.readText) {
+      try {
+        text = await navigator.clipboard.readText()
+      } catch {
+        error.textContent =
+          'Tap the text box, paste the recipe, then tap Review recipe.'
+        input.focus()
+        return
+      }
+      if (!input.isConnected || !modal.open) return
+    }
+    let draft
+    try {
+      draft = parseDot(text)
+    } catch (err) {
+      error.textContent = err.message
+      return
+    }
+    const fields = Object.keys(draft).map((name) => form.elements[name])
+    if (
+      fields.some((field) => field.value !== field.defaultValue) &&
+      !confirm('Replace the details you entered with this draft?')
+    )
+      return
+    for (const field of fields) field.value = draft[field.name]
+    const notes = [
+      'Check quantities and steps against the original before saving.',
+    ]
+    if (!draft.mins) notes.push('Enter the total time in minutes.')
+    if (draft.title.length > 100)
+      notes.push('Shorten the name to 100 characters.')
+    if (/\[check\]/i.test(Object.values(draft).join(' ')))
+      notes.push('Resolve each [check] marker.')
+    if (recipes.some((r) => r.name.toLowerCase() === draft.title.toLowerCase()))
+      notes.push(
+        'A recipe with this name already exists. Saving will add another copy.',
+      )
+    input.value = text
+    input.oninput()
+    $('#draftNote').textContent = notes.join(' ')
+    $('#draftNote').hidden = false
+    $('#dot').open = false
+    form.hidden = false
+    modal.scrollTop = 0
+  }
+}
+
 function edit(i) {
   const r = recipes[i]
   popup(
     r ? 'Edit recipe' : 'Add recipe',
-    `<form id="add">
+    `${r ? '' : dotPanel}<form id="add">
  <label>Recipe name<input name="title" maxlength="100" required value="${esc(r?.name || '')}"></label>
  <div class="row"><label>Minutes<input name="mins" type="number" min="1" max="1440" value="${r?.min || 30}" required></label>
  <label>Servings<input name="serves" type="number" min="1" max="9999" value="${r?.servings || ''}"></label></div>
@@ -685,6 +783,7 @@ function edit(i) {
  ${demo ? '' : '<label>Photo · JPEG, PNG or WebP up to 6 MB<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"></label>'}
  <button class="wide primary">Save recipe</button></form>`,
   )
+  if (!r) setupDot()
   $('#add').onsubmit = (e) => {
     e.preventDefault()
     const f = new FormData(e.target)
@@ -704,6 +803,17 @@ function edit(i) {
       if (!data.name || !data.ingredients.length || !data.instructions)
         throw problem(
           'Enter a name, at least one ingredient and cooking instructions.',
+        )
+      if (data.name.length > 100)
+        throw problem('Shorten the recipe name to 100 characters.')
+      if (
+        !r &&
+        /\[check\]/i.test(
+          [data.name, ...data.ingredients, data.instructions].join(' '),
+        )
+      )
+        throw problem(
+          'Check the original and replace each [check] marker before saving.',
         )
       let id = r?.id ?? crypto.randomUUID()
       if (demo) {
@@ -763,6 +873,95 @@ async function archive(i) {
   modal.close()
   await refresh()
 }
+async function widgetSetup() {
+  const response = await fetch('./TheMenu.js')
+  if (!response.ok) throw problem('Could not download the widget. Try again.')
+  const script = (await response.text())
+    .replace('__SITE__', new URL('.', location.href).href)
+    .replace('__DATABASE__', cfg.url)
+    .replace('__PUBLISHABLE__', cfg.publishableKey)
+  if (!ready) return
+  popup(
+    'iPhone widget',
+    `
+    <div id="pairing">
+      <h3>1. Add the script</h3>
+      <p>In <a href="https://apps.apple.com/us/app/scriptable/id1405459188" target="_blank" rel="noopener noreferrer">Scriptable</a>, tap <b>+</b>, paste the script and name it <b>The Menu</b>. Come back here before running it.</p>
+      <button class="primary wide" id="copyScript">Copy script</button>
+      <h3>2. Connect this phone</h3>
+      <p>Each of you should sign in with your own account. Creating a key replaces your previous key. It can only read this week’s dinner names and dates.</p>
+      <div id="keyActions"><button class="alt wide" id="createKey">Create widget key</button></div>
+      <h3>3. Put it on your Home Screen</h3>
+      <p>Run <b>The Menu</b> in Scriptable and paste the key when prompted. Add a <b>large Scriptable widget</b> to your Home Screen. Touch and hold it, choose <b>Edit Widget</b>, then set <b>Script</b> to <b>The Menu</b>.</p>
+      <button class="textaction wide" id="disconnect">Disconnect my widget</button>
+    </div>`,
+  )
+  const actions = $('#keyActions')
+  const create = actions.innerHTML
+  $('#copyScript').onclick = (e) => copyValue(e.currentTarget, script, 'Script')
+  const hex = (bytes) =>
+    Array.from(bytes, (x) => x.toString(16).padStart(2, '0')).join('')
+  actions.onclick = (e) => {
+    if (e.target.id !== 'createKey') return
+    run(async () => {
+      const key = hex(crypto.getRandomValues(new Uint8Array(32)))
+      const hash = await crypto.subtle.digest(
+        'SHA-256',
+        new TextEncoder().encode(key),
+      )
+      await result(
+        db.rpc('set_menu_widget_key', { p_hash: hex(new Uint8Array(hash)) }),
+      )
+      if (!actions.isConnected) return
+      actions.innerHTML =
+        '<button class="primary wide" id="copyKey">Copy widget key</button><p role="status">Keep this key private. Copy it before closing this window.</p>'
+      $('#copyKey').onclick = (ev) => copyValue(ev.currentTarget, key, 'Key')
+    })
+  }
+  $('#disconnect').onclick = () => {
+    if (
+      !confirm(
+        'Disconnect your widget? Your partner’s widget will keep working.',
+      )
+    )
+      return
+    run(async () => {
+      await result(db.rpc('set_menu_widget_key', { p_hash: null }))
+      actions.innerHTML =
+        create + '<p role="status">Your widget is disconnected.</p>'
+    })
+  }
+}
+
+modal.addEventListener('close', () => {
+  if (!modal.open && $('#pairing')) modal.replaceChildren()
+})
+
+function addFromDot() {
+  page = 1
+  render()
+  edit()
+  $('#dot').open = true
+}
+
+// Widget links contain only a date or action. Resolve them after sign-in.
+async function openMenuLink() {
+  const hash = location.hash
+  if (
+    hash !== '#dot' &&
+    hash !== '#widget' &&
+    !/^#dinner=\d{4}-\d{2}-\d{2}$/.test(hash)
+  )
+    return
+  history.replaceState(null, '', location.pathname + location.search)
+  if (hash === '#dot') return addFromDot()
+  if (hash === '#widget') return widgetSetup()
+  const date = hash.slice(8)
+  const day = dayNames.findIndex((_, i) => iso(i) === date)
+  const choice = week().days[day]
+  if (typeof choice === 'number') recipe(choice)
+}
+
 async function copy() {
   const text = shiptText(list(), week().skip)
   if (!text) return
@@ -786,6 +985,9 @@ document.addEventListener('click', (e) => {
   const [a, b, c] = target.dataset.do.split(':'),
     i = Number(b)
   switch (a) {
+    case 'widget':
+      run(widgetSetup)
+      break
     case 'page':
       page = i
       render()
@@ -815,6 +1017,9 @@ document.addEventListener('click', (e) => {
       break
     case 'recipe':
       recipe(i)
+      break
+    case 'dot':
+      addFromDot()
       break
     case 'new':
       edit()
@@ -946,6 +1151,7 @@ async function startSession() {
       throw problem(
         'This account has no household seat. Check the two user IDs in Supabase.',
       )
+    base = monday(localDay())
     await refresh()
   } catch (err) {
     hideMenu()
@@ -957,6 +1163,7 @@ async function startSession() {
       button('out', 'textaction wide', 'Sign out') +
       '</div>'
   }
+  if (ready) await openMenuLink()
 }
 function boot() {
   if (demo) {
@@ -991,6 +1198,16 @@ function boot() {
     if (event === 'SIGNED_OUT') login()
   })
   run(startSession)
+  window.addEventListener('hashchange', () => {
+    if (!ready || !location.hash) return
+    run(async () => {
+      modal.close()
+      page = 0
+      base = monday(localDay())
+      await changeWeek(0)
+      await openMenuLink()
+    })
+  })
   document.addEventListener('visibilitychange', () => {
     if (
       document.visibilityState === 'visible' &&

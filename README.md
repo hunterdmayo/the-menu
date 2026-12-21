@@ -11,7 +11,7 @@ For a local HTTP preview, run `python3 -m http.server 8000 --bind 127.0.0.1 --di
 ## Connect a household
 
 1. Create a dedicated [Supabase project](https://supabase.com/dashboard). Save the database password in a password manager. Use the public schema for the Data API and leave menu_private outside the exposed schemas.
-2. In SQL Editor, run [01-schema.sql](db/01-schema.sql) once, then [02-app.sql](db/02-app.sql) once. If the first script has already run, skip it. The second adds the membership check, ingredient checkbox operation and private photo bucket. Skip [optional-sample.sql](db/optional-sample.sql) unless you want seven example recipes and a December 2026 test week in an empty database.
+2. In SQL Editor, run [01-schema.sql](db/01-schema.sql) once, then [02-app.sql](db/02-app.sql) once. If the first script has already run, skip it. The second adds the membership check, ingredient checkbox operation and private photo bucket. For iPhone widgets, run [03-widget.sql](db/03-widget.sql) once after both scripts. Skip [optional-sample.sql](db/optional-sample.sql) unless you want seven example recipes and a December 2026 test week in an empty database.
 3. In Authentication, turn off public sign-ups. Under Users, create one confirmed email/password user per household member using addresses you control. Give each user a unique password. These are app users, separate from project administrators.
 4. In a private SQL Editor query, copy the commented membership INSERT from the end of 01-schema.sql. Uncomment it and substitute the two Auth user UUIDs. Run it, then run the commented SELECT to verify seats 1 and 2. Keep the populated query out of Git.
 5. In the project's Connect dialog, copy the project URL and **publishable** key. Set `url` to the https project origin without a trailing slash and `publishableKey` to the sb_publishable_ value in docs/config.js. This file is public. Never enter a database password, secret key, service_role key or personal access token. The site switches to sign-in mode when configured.
@@ -25,7 +25,26 @@ For a local HTTP preview, run `python3 -m http.server 8000 --bind 127.0.0.1 --di
 - Extra groceries belong to a week. Replacing a meal leaves extras alone. Ingredient lines retain the original quantities for review in Shipt.
 - The app refreshes on a return to the tab when no form or search is in progress. Use **Refresh menu** for changes made on another phone. Avoid editing the same recipe simultaneously.
 - Photos accept JPEG, PNG and WebP up to 6 MB. Replacing a photo leaves the old object in private storage for manual cleanup.
-- The widget on the page is a preview. Native Scriptable installation is a separate step.
+
+## Paste from Dot
+
+1. Open [Paste from Dot](https://hunterdmayo.github.io/the-menu/#dot) or **Recipes → Add recipe → Paste from Dot**. Copy the prompt into a ChatGPT conversation with a recipe photo, screenshot or URL. Reuse that chat for future recipes. If Dot can't read the page, send screenshots or text.
+2. Copy the returned code block. Tap **+ Add Recipe** on the widget or reopen Paste from Dot. Tap **Paste & review** and allow pasting if asked. You can also paste manually into the box and tap **Review recipe**.
+3. Check the original quantities and steps, enter any missing time and correct every `[check]` marker. Choose **Save recipe**. A draft stays in the open dialog until you save or close it.
+
+The browser parses the recipe locally. Only the fields you save go into the cookbook. No ChatGPT account connection, paid API key or website scraping is needed.
+
+## iPhone widget
+
+Each person follows these steps with their own account. Use [iPhone setup](https://hunterdmayo.github.io/the-menu/#widget) or **Set up iPhone widget** under the website preview.
+
+1. Tap **Copy script**. In [Scriptable](https://apps.apple.com/us/app/scriptable/id1405459188), tap **+**, paste and name the script **The Menu**. The site fills in the public settings in [TheMenu.js](docs/TheMenu.js).
+2. Back in setup, **Create widget key** and **Copy widget key**. Run the script and paste the key into the secure prompt. Keep the key private. Copying something else afterward clears it from your clipboard.
+3. Add a large Scriptable widget to your Home Screen. Touch and hold it, select **Edit Widget** and choose **The Menu** for **Script**.
+
+A dated row opens that day's current recipe or the weekly menu. **+ Add Recipe** opens the signed-in paste screen. The widget requests a refresh after 20 minutes. iOS determines the actual time. Run the script to preview the latest menu.
+
+Scriptable stores a read-only key in Keychain. The database keeps its hash. Each key can fetch only this week's seven dates, meal names and today's date. Website sign-in is required for recipes, groceries and edits. **Disconnect my widget** revokes your key. Creating another key replaces the last one for that account. To update the script, replace its contents from **Copy script** and reuse the saved key.
 
 ## Try an agent
 
@@ -37,7 +56,7 @@ With Node.js 20 or newer, run the checks directly from the repository root.
 
 ```sh
 node --check docs/app.js
-node --test tests/menu.test.cjs
+node --test tests/*.test.cjs
 ```
 
 ## Dependencies
